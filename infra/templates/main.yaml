@@ -1,0 +1,95 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Serverless Event Processing Pipeline - Root Stack.
+  Orchestrates nested stacks for API Gateway, Lambda, DynamoDB, S3, and monitoring.
+
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [staging, production]
+    Default: staging
+  GitHubWebhookSecret:
+    Type: String
+    NoEcho: true
+    Description: Secret used to verify GitHub webhook signatures
+  LambdaCodeBucket:
+    Type: String
+    Description: S3 bucket containing Lambda deployment packages
+  LambdaCodeKeyWebhook:
+    Type: String
+    Default: lambda/webhook.zip
+  LambdaCodeKeyImgproc:
+    Type: String
+    Default: lambda/imgproc.zip
+  TemplateBaseUrl:
+    Type: String
+    Description: S3 URL prefix for nested stack templates
+
+Resources:
+  # 1. IAM roles first (uses predictable resource names, no cross-stack deps)
+  IamStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Sub '${TemplateBaseUrl}/iam.yaml'
+      Parameters:
+        Stage: !Ref Stage
+
+  # 2. Processing Lambda (needs IAM role, uses predictable table/bucket names)
+  ProcessingStack:
+    Type: AWS::CloudFormation::Stack
+    DependsOn: IamStack
+    Properties:
+      TemplateURL: !Sub '${TemplateBaseUrl}/processing.yaml'
+      Parameters:
+        Stage: !Ref Stage
+        LambdaCodeBucket: !Ref LambdaCodeBucket
+        LambdaCodeKey: !Ref LambdaCodeKeyImgproc
+        ImgprocLambdaRoleArn: !GetAtt IamStack.Outputs.ImgprocLambdaRoleArn
+
+  # 3. Storage (needs Processing Lambda ARN for S3 notification)
+  StorageStack:
+    Type: AWS::CloudFormation::Stack
+    DependsOn: ProcessingStack
+    Properties:
+      TemplateURL: !Sub '${TemplateBaseUrl}/storage.yaml'
+      Parameters:
+        Stage: !Ref Stage
+        ImgprocLambdaArn: !GetAtt ProcessingStack.Outputs.ImgprocFunctionArn
+
+  # 4. API Gateway + webhook Lambda (needs IAM role, uses predictable table name)
+  ApiStack:
+    Type: AWS::CloudFormation::Stack
+    DependsOn: IamStack
+    Properties:
+      TemplateURL: !Sub '${TemplateBaseUrl}/api.yaml'
+      Parameters:
+        Stage: !Ref Stage
+        LambdaCodeBucket: !Ref LambdaCodeBucket
+        LambdaCodeKey: !Ref LambdaCodeKeyWebhook
+        WebhookLambdaRoleArn: !GetAtt IamStack.Outputs.WebhookLambdaRoleArn
+        TableName: !Sub 'EventStore-${Stage}'
+        GitHubWebhookSecret: !Ref GitHubWebhookSecret
+
+  # 5. Monitoring (needs function names from API and Processing stacks)
+  MonitoringStack:
+    Type: AWS::CloudFormation::Stack
+    DependsOn:
+      - ApiStack
+      - ProcessingStack
+    Properties:
+      TemplateURL: !Sub '${TemplateBaseUrl}/monitoring.yaml'
+      Parameters:
+        Stage: !Ref Stage
+        WebhookFunctionName: !GetAtt ApiStack.Outputs.WebhookFunctionName
+        ImgprocFunctionName: !GetAtt ProcessingStack.Outputs.ImgprocFunctionName
+
+Outputs:
+  ApiEndpoint:
+    Description: Webhook API endpoint URL
+    Value: !GetAtt ApiStack.Outputs.ApiEndpoint
+  EventStoreTable:
+    Description: DynamoDB table name
+    Value: !GetAtt StorageStack.Outputs.EventStoreTableName
+  ImageBucket:
+    Description: S3 bucket for image uploads
+    Value: !GetAtt StorageStack.Outputs.ImageBucketName

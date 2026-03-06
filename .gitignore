@@ -1,0 +1,6 @@
+build/
+*.zip
+*.exe
+.env
+vendor/
+.DS_Store

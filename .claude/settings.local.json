@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(go mod tidy)",
+      "Bash(go test -v -race ./internal/webhook/...)",
+      "Bash(go test -v -race -cover ./...)",
+      "Bash(go vet ./...)",
+      "Bash(go test -race -cover ./...)",
+      "Bash(GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -tags lambda.norpc -ldflags=\"-s -w\" -o /Users/kalyankumarkonduru/serverless_pipeline/build/webhook/bootstrap ./cmd/webhook/)",
+      "Bash(GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -tags lambda.norpc -ldflags=\"-s -w\" -o /Users/kalyankumarkonduru/serverless_pipeline/build/imgproc/bootstrap ./cmd/imgproc/)",
+      "Bash(ls -lh /Users/kalyankumarkonduru/serverless_pipeline/build/*/bootstrap)"
+    ]
+  }
+}

@@ -1,0 +1,43 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Image processing Lambda function
+
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [staging, production]
+  LambdaCodeBucket:
+    Type: String
+  LambdaCodeKey:
+    Type: String
+  ImgprocLambdaRoleArn:
+    Type: String
+
+Resources:
+  ImgprocFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub 'serverless-pipeline-imgproc-${Stage}'
+      Runtime: provided.al2023
+      Handler: bootstrap
+      Architectures:
+        - arm64
+      Code:
+        S3Bucket: !Ref LambdaCodeBucket
+        S3Key: !Ref LambdaCodeKey
+      Role: !Ref ImgprocLambdaRoleArn
+      Timeout: 60
+      MemorySize: 256
+      Environment:
+        Variables:
+          TABLE_NAME: !Sub 'EventStore-${Stage}'
+          IMAGE_BUCKET: !Sub 'serverless-pipeline-images-${Stage}-${AWS::AccountId}'
+          STAGE: !Ref Stage
+      Tags:
+        - Key: Stage
+          Value: !Ref Stage
+
+Outputs:
+  ImgprocFunctionArn:
+    Value: !GetAtt ImgprocFunction.Arn
+  ImgprocFunctionName:
+    Value: !Ref ImgprocFunction

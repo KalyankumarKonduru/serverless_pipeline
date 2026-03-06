@@ -1,0 +1,22 @@
+[
+  {
+    "ParameterKey": "Stage",
+    "ParameterValue": "production"
+  },
+  {
+    "ParameterKey": "GitHubWebhookSecret",
+    "ParameterValue": "CHANGE_ME_production_secret"
+  },
+  {
+    "ParameterKey": "LambdaCodeBucket",
+    "ParameterValue": "serverless-pipeline-deploy-production"
+  },
+  {
+    "ParameterKey": "LambdaCodeKeyWebhook",
+    "ParameterValue": "lambda/webhook.zip"
+  },
+  {
+    "ParameterKey": "LambdaCodeKeyImgproc",
+    "ParameterValue": "lambda/imgproc.zip"
+  }
+]

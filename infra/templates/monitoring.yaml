@@ -1,0 +1,113 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: CloudWatch dashboard and alarms for serverless pipeline
+
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [staging, production]
+  WebhookFunctionName:
+    Type: String
+  ImgprocFunctionName:
+    Type: String
+
+Resources:
+  PipelineDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub 'serverless-pipeline-${Stage}'
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "x": 0, "y": 0, "width": 12, "height": 6,
+              "properties": {
+                "title": "Lambda Invocations",
+                "metrics": [
+                  ["AWS/Lambda", "Invocations", "FunctionName", "${WebhookFunctionName}", {"stat": "Sum", "label": "Webhook"}],
+                  ["AWS/Lambda", "Invocations", "FunctionName", "${ImgprocFunctionName}", {"stat": "Sum", "label": "Image Processor"}]
+                ],
+                "period": 300,
+                "region": "${AWS::Region}",
+                "view": "timeSeries",
+                "stacked": true
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12, "y": 0, "width": 12, "height": 6,
+              "properties": {
+                "title": "Lambda Errors",
+                "metrics": [
+                  ["AWS/Lambda", "Errors", "FunctionName", "${WebhookFunctionName}", {"stat": "Sum", "label": "Webhook Errors"}],
+                  ["AWS/Lambda", "Errors", "FunctionName", "${ImgprocFunctionName}", {"stat": "Sum", "label": "Image Proc Errors"}]
+                ],
+                "period": 300,
+                "region": "${AWS::Region}",
+                "view": "timeSeries"
+              }
+            },
+            {
+              "type": "metric",
+              "x": 0, "y": 6, "width": 12, "height": 6,
+              "properties": {
+                "title": "P95 Latency (ms)",
+                "metrics": [
+                  ["AWS/Lambda", "Duration", "FunctionName", "${WebhookFunctionName}", {"stat": "p95", "label": "Webhook P95"}],
+                  ["AWS/Lambda", "Duration", "FunctionName", "${ImgprocFunctionName}", {"stat": "p95", "label": "Image Proc P95"}]
+                ],
+                "period": 300,
+                "region": "${AWS::Region}",
+                "view": "timeSeries"
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12, "y": 6, "width": 12, "height": 6,
+              "properties": {
+                "title": "DynamoDB Consumed Capacity",
+                "metrics": [
+                  ["AWS/DynamoDB", "ConsumedWriteCapacityUnits", "TableName", "EventStore-${Stage}", {"stat": "Sum", "label": "Write Units"}],
+                  ["AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "EventStore-${Stage}", {"stat": "Sum", "label": "Read Units"}]
+                ],
+                "period": 300,
+                "region": "${AWS::Region}",
+                "view": "timeSeries"
+              }
+            }
+          ]
+        }
+
+  ErrorRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'serverless-pipeline-error-rate-${Stage}'
+      AlarmDescription: Lambda error rate exceeds 5%
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref WebhookFunctionName
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 0.05
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  LatencyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'serverless-pipeline-latency-${Stage}'
+      AlarmDescription: Lambda P95 latency exceeds 5 seconds
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref WebhookFunctionName
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 5000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
